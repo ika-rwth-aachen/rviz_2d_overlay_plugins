@@ -78,8 +78,11 @@ pluginlib_export_plugin_description_file(rviz_common plugins_description.xml)
 ament_export_include_directories(include)
 ament_export_targets(${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_dependencies(
+        rviz_2d_overlay_msgs
         rviz_common
         rviz_ogre_vendor
+        rviz_rendering
+        std_msgs
 )
 
 install(
@@ -101,6 +104,21 @@ install(
         string_to_overlay_text
         DESTINATION lib/${PROJECT_NAME}
 )
+
+if(BUILD_TESTING)
+    find_package(ament_cmake_test REQUIRED)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    find_program(XVFB_EXECUTABLE Xvfb REQUIRED)
+    add_executable(test_overlay_visibility test/test_overlay_visibility.cpp)
+    target_compile_features(test_overlay_visibility PRIVATE cxx_std_17)
+    target_link_libraries(test_overlay_visibility PRIVATE ${PROJECT_NAME} ${qt_widgets_target})
+    ament_add_test(overlay_visibility
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/run_headless.py"
+                "${XVFB_EXECUTABLE}" "$<TARGET_FILE:test_overlay_visibility>"
+        GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+        TIMEOUT 60
+    )
+endif()
 
 ament_package(
         CONFIG_EXTRAS "rviz_2d_overlay_plugins-extras.cmake"

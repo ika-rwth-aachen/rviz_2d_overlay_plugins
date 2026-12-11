@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: [humble, jazzy, kilted, lyrical, rolling]
+        ros_distro: [humble, jazzy, lyrical, rolling]
 
     container: ros:${{ matrix.ros_distro }}
 
@@ -31,4 +31,11 @@ jobs:
         run: |
           . /opt/ros/$ROS_DISTRO/setup.sh
           cd $GITHUB_WORKSPACE/..
-          colcon build --packages-select rviz_2d_overlay_plugins rviz_2d_overlay_msgs
+          colcon build --packages-select rviz_2d_overlay_plugins rviz_2d_overlay_msgs --cmake-args -DBUILD_TESTING=ON
+      - name: Test
+        run: |
+          . /opt/ros/$ROS_DISTRO/setup.sh
+          cd $GITHUB_WORKSPACE/..
+          . install/setup.sh
+          colcon test --packages-select rviz_2d_overlay_plugins --event-handlers console_direct+
+          colcon test-result --verbose

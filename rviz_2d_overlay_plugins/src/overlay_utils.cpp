@@ -36,9 +36,48 @@
 
 #include <rviz_2d_overlay_plugins/overlay_utils.hpp>
 
+#include <OgreViewport.h>
+#include <OgreRoot.h>
+#include <OgreRenderSystem.h>
+#include <Overlay/OgreOverlayElementFactory.h>
+#include <rviz_common/display.hpp>
 #include <rviz_common/logging.hpp>
 
 namespace rviz_2d_overlay_plugins {
+    namespace {
+        const Ogre::String kDisplayPanelType = "RVizDisplayPanel";
+
+        class DisplayPanel : public Ogre::PanelOverlayElement {
+          public:
+            explicit DisplayPanel(const Ogre::String &name) : Ogre::PanelOverlayElement(name) {}
+
+            const Ogre::String &getTypeName() const override { return kDisplayPanelType; }
+
+            void setDisplay(rviz_common::Display *display) { display_ = display; }
+
+            void _updateRenderQueue(Ogre::RenderQueue *queue) override {
+                auto *viewport = Ogre::Root::getSingleton().getRenderSystem()->_getViewport();
+                if (display_ && viewport &&
+                    (display_->getVisibilityBits() & viewport->getVisibilityMask()) == 0) {
+                    return;
+                }
+                Ogre::PanelOverlayElement::_updateRenderQueue(queue);
+            }
+
+          private:
+            rviz_common::Display *display_ = nullptr;
+        };
+
+        class DisplayPanelFactory : public Ogre::OverlayElementFactory {
+          public:
+            const Ogre::String &getTypeName() const override { return kDisplayPanelType; }
+
+            Ogre::OverlayElement *createOverlayElement(const Ogre::String &name) override {
+                return OGRE_NEW DisplayPanel(name);
+            }
+        };
+    } // namespace
+
     ScopedPixelBuffer::ScopedPixelBuffer(Ogre::HardwarePixelBufferSharedPtr pixel_buffer) :
         pixel_buffer_(pixel_buffer) {
         pixel_buffer_->lock(Ogre::HardwareBuffer::HBL_NORMAL);
@@ -77,11 +116,24 @@ namespace rviz_2d_overlay_plugins {
         return getQImage(overlay.getTextureWidth(), overlay.getTextureHeight(), bg_color);
     }
 
-    OverlayObject::OverlayObject(const std::string &name) : name_(name) {
+    OverlayObject::OverlayObject(const std::string &name) : OverlayObject(name, nullptr) {}
+
+    OverlayObject::OverlayObject(const std::string &name, rviz_common::Display *display) : name_(name) {
         std::string material_name = name_ + "Material";
         Ogre::OverlayManager *mOverlayMgr = Ogre::OverlayManager::getSingletonPtr();
         overlay_ = mOverlayMgr->create(name_);
-        panel_ = static_cast<Ogre::PanelOverlayElement *>(mOverlayMgr->createOverlayElement("Panel", name_ + "Panel"));
+        if (display) {
+            if (mOverlayMgr->getOverlayElementFactoryMap().count(kDisplayPanelType) == 0) {
+                mOverlayMgr->addOverlayElementFactory(OGRE_NEW DisplayPanelFactory());
+            }
+            auto *panel = static_cast<DisplayPanel *>(
+                mOverlayMgr->createOverlayElement(kDisplayPanelType, name_ + "Panel"));
+            panel->setDisplay(display);
+            panel_ = panel;
+        } else {
+            panel_ = static_cast<Ogre::PanelOverlayElement *>(
+                mOverlayMgr->createOverlayElement("Panel", name_ + "Panel"));
+        }
         panel_->setMetricsMode(Ogre::GMM_PIXELS);
 
         panel_material_ = Ogre::MaterialManager::getSingleton().create(
